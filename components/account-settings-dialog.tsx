@@ -11,7 +11,7 @@ import {
 } from '@tabler/icons-react'
 import { toast } from 'sonner'
 
-import { deleteAccount } from '@/lib/actions/account'
+import { deleteAccount, updateProfileName } from '@/lib/actions/account'
 import { signOut } from '@/lib/actions/auth'
 import type { AppUser } from '@/lib/auth/types'
 import { chatStore } from '@/lib/chat-store'
@@ -36,6 +36,8 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Spinner } from '@/components/ui/spinner'
 
@@ -53,6 +55,100 @@ const themeOptions = [
   { value: 'system', label: 'System', icon: Laptop }
 ]
 
+/**
+ * Profile fields live in their own component so the name draft resets each
+ * time the dialog opens (the dialog content unmounts on close).
+ */
+function ProfileSection({ user }: { user: AppUser }) {
+  const router = useRouter()
+  // A password sign-up seeds the display name with the email address, which
+  // would show the address twice in the profile. Treat that as "no name
+  // set" so the field starts empty and the address appears only under Email.
+  const initialName = user.name && user.name !== user.email ? user.name : ''
+  const [name, setName] = useState(initialName)
+  const [nameError, setNameError] = useState<string | null>(null)
+  const [isSavingName, startSaveTransition] = useTransition()
+
+  const handleSaveName = () => {
+    const trimmedName = name.trim()
+
+    if (!trimmedName) {
+      setNameError('Enter a name.')
+      return
+    }
+
+    startSaveTransition(async () => {
+      const result = await updateProfileName(trimmedName)
+
+      if (!result.success) {
+        setNameError(result.error ?? 'Failed to update name')
+        return
+      }
+
+      setName(trimmedName)
+      setNameError(null)
+      toast.success('Name updated')
+      router.refresh()
+    })
+  }
+
+  return (
+    <section className="grid gap-3">
+      <div className="grid gap-1">
+        <h3 className="text-sm font-medium">Profile</h3>
+        <p className="text-sm text-muted-foreground">
+          Update the name shown on your account. Your email address is fixed and
+          cannot be changed.
+        </p>
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor="profile-name">Name</Label>
+        <Input
+          id="profile-name"
+          value={name}
+          onChange={event => {
+            setName(event.target.value)
+            if (nameError) {
+              setNameError(null)
+            }
+          }}
+          placeholder="Enter your name"
+          autoComplete="name"
+          maxLength={100}
+          disabled={isSavingName}
+        />
+        {nameError && (
+          <p className="text-sm text-destructive" role="alert">
+            {nameError}
+          </p>
+        )}
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor="profile-email">Email</Label>
+        <Input
+          id="profile-email"
+          value={user.email ?? ''}
+          readOnly
+          aria-readonly="true"
+          className="bg-muted text-muted-foreground"
+        />
+      </div>
+
+      <Button
+        type="button"
+        size="sm"
+        className="w-fit"
+        onClick={handleSaveName}
+        disabled={isSavingName || !name.trim() || name.trim() === initialName}
+      >
+        {isSavingName ? <Spinner /> : 'Save name'}
+      </Button>
+    </section>
+  )
+}
+
 export function AccountSettingsDialog({
   open,
   onOpenChange,
@@ -64,8 +160,6 @@ export function AccountSettingsDialog({
   const [isDeleting, startDeleteTransition] = useTransition()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const activeTheme = theme ?? 'system'
-
-  const userName = user.name || 'User'
 
   const handleDeleteAccount = () => {
     startDeleteTransition(async () => {
@@ -105,22 +199,14 @@ export function AccountSettingsDialog({
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Account</DialogTitle>
+          <DialogTitle>Settings</DialogTitle>
           <DialogDescription>
-            Manage your account preferences and data.
+            Manage your profile, theme, and account data.
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-6">
-          <section className="grid gap-3">
-            <div className="grid gap-1">
-              <h3 className="text-sm font-medium">Profile</h3>
-              <div className="text-sm text-muted-foreground">
-                <p className="truncate">{userName}</p>
-                <p className="truncate">{user.email}</p>
-              </div>
-            </div>
-          </section>
+          <ProfileSection user={user} />
 
           <Separator />
 
@@ -128,7 +214,7 @@ export function AccountSettingsDialog({
             <div className="grid gap-1">
               <h3 className="text-sm font-medium">Theme</h3>
               <p className="text-sm text-muted-foreground">
-                Choose how Morphic appears on this device.
+                Choose how Norphic appears on this device.
               </p>
             </div>
             <div className="grid grid-cols-3 gap-2">

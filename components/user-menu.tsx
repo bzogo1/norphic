@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import {
   IconChartBar as ChartBar,
   IconLogout as LogOut,
+  IconSettings as Settings,
   IconShield,
   IconUserCircle as UserRound
 } from '@tabler/icons-react'
@@ -41,7 +42,9 @@ export default function UserMenu({ user }: UserMenuProps) {
   const [accountOpen, setAccountOpen] = useState(false)
   const [usageOpen, setUsageOpen] = useState(false)
   const { usage, isLow, isExhausted, refreshUsage } = useUsageBudget()
-  const userName = user.name || 'User'
+  // A password sign-up starts with the email as the display name; showing
+  // it again would duplicate the address in the menu label.
+  const userName = user.name && user.name !== user.email ? user.name : 'User'
   const avatarUrl = user.image ?? undefined
 
   const getInitials = (name: string, email: string | null | undefined) => {
@@ -128,6 +131,15 @@ export default function UserMenu({ user }: UserMenuProps) {
           >
             <UserRound className="size-4" />
             <span>Account</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={event => {
+              event.preventDefault()
+              handleOpenAccount()
+            }}
+          >
+            <Settings className="size-4" />
+            <span>Settings</span>
           </DropdownMenuItem>
           {user.role === 'admin' && (
             <DropdownMenuItem asChild>

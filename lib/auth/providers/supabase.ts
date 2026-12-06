@@ -148,6 +148,16 @@ export const supabaseAuthProvider: AuthProvider = {
     return error ? { success: false, error: error.message } : { success: true }
   },
 
+  async updateProfile({ name }: { name: string }): Promise<AuthActionResult> {
+    const supabase = await createClient()
+    // `full_name` takes precedence when the profile is read (see
+    // toAppUser), so keep both keys in sync for OAuth-created accounts.
+    const { error } = await supabase.auth.updateUser({
+      data: { name, full_name: name }
+    })
+    return error ? { success: false, error: error.message } : { success: true }
+  },
+
   validateDeleteUserConfig(): string | null {
     try {
       createAdminClient()

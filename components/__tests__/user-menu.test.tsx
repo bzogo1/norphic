@@ -111,6 +111,30 @@ describe('UserMenu', () => {
     })
   })
 
+  it('offers Settings in the account menu', () => {
+    render(
+      <AppUserProvider user={user} capabilities={capabilities}>
+        <UserMenu user={user} />
+      </AppUserProvider>
+    )
+
+    expect(
+      screen.getByRole('menuitem', { name: /Settings/ })
+    ).toBeInTheDocument()
+  })
+
+  it('does not repeat the email when the stored name is the email address', () => {
+    const emailNamedUser = { ...user, name: user.email }
+
+    render(
+      <AppUserProvider user={emailNamedUser} capabilities={capabilities}>
+        <UserMenu user={emailNamedUser} />
+      </AppUserProvider>
+    )
+
+    expect(screen.getAllByText('person@example.com')).toHaveLength(1)
+  })
+
   it('shows the user profile information', () => {
     render(
       <AppUserProvider user={user} capabilities={capabilities}>

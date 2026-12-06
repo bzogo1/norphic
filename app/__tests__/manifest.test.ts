@@ -11,7 +11,7 @@ describe('web app manifest', () => {
   it('meets the install criteria', () => {
     // https://web.dev/articles/install-criteria
     expect(manifest()).toMatchObject({
-      short_name: 'Morphic',
+      short_name: 'Norphic',
       start_url: '/',
       display: 'standalone'
     })

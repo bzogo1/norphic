@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Morphic',
-    short_name: 'Morphic',
+    name: 'Norphic',
+    short_name: 'Norphic',
     description:
       'A fully open-source AI-powered answer engine with a generative UI.',
     start_url: '/',

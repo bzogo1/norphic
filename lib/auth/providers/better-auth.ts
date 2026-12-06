@@ -440,7 +440,7 @@ export const betterAuthProvider: AuthProvider = {
             try {
               await sendSmtpMail({
                 to: email,
-                subject: 'Finish creating your Morphic admin account',
+                subject: 'Finish creating your Norphic admin account',
                 text: `Use this link to finish creating the admin account for ${email} (valid for one week): ${origin}/auth/sign-up?token=${inviteToken}`,
                 html: `<p>Use this link to finish creating the admin account for ${email} (valid for one week):</p><p><a href="${origin}/auth/sign-up?token=${inviteToken}">Complete sign-up</a></p>`
               })
@@ -628,6 +628,23 @@ export const betterAuthProvider: AuthProvider = {
       return {
         success: false,
         error: errorMessage(error, 'Failed to update password')
+      }
+    }
+  },
+
+  async updateProfile({ name }: { name: string }): Promise<AuthActionResult> {
+    try {
+      // updateUser refreshes the session cookie with the new profile, so
+      // the header and account menu update as soon as the dialog closes.
+      await getAuth().api.updateUser({
+        body: { name },
+        headers: await headers()
+      })
+      return { success: true }
+    } catch (error) {
+      return {
+        success: false,
+        error: errorMessage(error, 'Failed to update profile')
       }
     }
   },

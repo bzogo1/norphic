@@ -89,6 +89,8 @@ export interface AuthProvider {
   signOut?(): Promise<AuthActionResult>
   requestPasswordReset?(email: string): Promise<AuthActionResult>
   updatePassword?(password: string, token?: string): Promise<AuthActionResult>
+  /** Update profile fields (currently only the display name). */
+  updateProfile?(updates: { name: string }): Promise<AuthActionResult>
   deleteUser?(userId: string, tx?: AuthTransaction): Promise<AuthActionResult>
   /**
    * Returns an error message when the provider is not configured to delete

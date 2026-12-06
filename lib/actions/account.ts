@@ -7,12 +7,15 @@ import { db } from '@/lib/db'
 import * as dbActions from '@/lib/db/actions'
 import { deleteUserObjects } from '@/lib/storage/r2-client'
 
-function getErrorMessage(error: unknown) {
+function getErrorMessage(
+  error: unknown,
+  fallback = 'Failed to delete account'
+) {
   if (error instanceof Error && error.message) {
     return error.message
   }
 
-  return 'Failed to delete account'
+  return fallback
 }
 
 // Serializes account deletion within this process. The better-auth flow
@@ -31,6 +34,41 @@ function withDeletionLock<T>(task: () => Promise<T>): Promise<T> {
     () => undefined
   )
   return result
+}
+
+export async function updateProfileName(name: string): Promise<{
+  success: boolean
+  error?: string
+}> {
+  const trimmedName = name.trim()
+
+  if (!trimmedName) {
+    return { success: false, error: 'Name cannot be empty.' }
+  }
+
+  if (trimmedName.length > 100) {
+    return { success: false, error: 'Name must be 100 characters or fewer.' }
+  }
+
+  const provider = getAuthProvider()
+  if (!provider.updateProfile) {
+    return { success: false, error: 'Profile editing is not available.' }
+  }
+
+  const user = await getCurrentUser()
+  if (!user) {
+    return { success: false, error: 'User not authenticated' }
+  }
+
+  try {
+    return await provider.updateProfile({ name: trimmedName })
+  } catch (error) {
+    console.error(`Error updating profile for user ${user.id}:`, error)
+    return {
+      success: false,
+      error: getErrorMessage(error, 'Failed to update profile')
+    }
+  }
 }
 
 export async function deleteAccount(): Promise<{
