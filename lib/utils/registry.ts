@@ -33,6 +33,11 @@ const providers: Record<string, any> = {
     apiKey: process.env.NVIDIA_API_KEY,
     baseURL: 'https://integrate.api.nvidia.com/v1'
   }),
+  kilo: createOpenAICompatible({
+    name: 'kilo',
+    apiKey: process.env.KILO_API_KEY,
+    baseURL: 'https://ai-gateway.kilo.ai/api/v1'
+  }),
   gateway: createGateway({
     apiKey: process.env.AI_GATEWAY_API_KEY
   })
@@ -87,6 +92,8 @@ export function isProviderEnabled(providerId: string): boolean {
       )
     case 'nvidia':
       return !!process.env.NVIDIA_API_KEY
+    case 'kilo':
+      return !!process.env.KILO_API_KEY
     case 'gateway':
       return !!process.env.AI_GATEWAY_API_KEY
     case 'ollama':

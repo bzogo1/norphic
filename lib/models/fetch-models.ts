@@ -495,6 +495,57 @@ export async function fetchNvidiaModels(): Promise<Model[]> {
   }
 }
 
+const KILO_MODELS_URL = 'https://ai-gateway.kilo.ai/api/v1/models'
+
+export async function fetchKiloModels(): Promise<Model[]> {
+  if (!isProviderEnabled('kilo')) {
+    return []
+  }
+
+  try {
+    const json = await fetchJson(KILO_MODELS_URL, {
+      Authorization: `Bearer ${process.env.KILO_API_KEY}`
+    })
+
+    const data = Array.isArray(json?.data) ? json.data : []
+    return sortModels(
+      dedupeModels(
+        data
+          .filter(
+            item =>
+              item?.isFree === true || String(item?.id ?? '').endsWith(':free')
+          )
+          .map(item => {
+            const id = String(item?.id ?? '')
+            if (!id) return null
+            const supportedParameters = Array.isArray(
+              item?.supported_parameters
+            )
+              ? item.supported_parameters.map(String)
+              : []
+            const supportsReasoning = supportedParameters.some(
+              (param: string) =>
+                ['reasoning', 'reasoning_effort'].includes(param)
+            )
+            return {
+              id,
+              name: String(item?.name ?? id),
+              provider: 'Kilo',
+              providerId: 'kilo',
+              ...(supportsReasoning && {
+                reasoningEfforts: OPENAI_COMPATIBLE_REASONING_EFFORTS
+              })
+            } satisfies Model
+          })
+          .filter((model): model is Model => model !== null)
+      )
+    )
+  } catch (error) {
+    console.warn('[ModelFetch] Failed to fetch Kilo models:', error)
+    return []
+  }
+}
+
 export async function fetchOllamaModels(): Promise<Model[]> {
   if (!isProviderEnabled('ollama')) {
     return []
@@ -581,16 +632,25 @@ export async function fetchAvailableModels(options?: {
     return modelsCache.value
   }
 
-  const [openai, anthropic, google, openaiCompatible, nvidia, ollama, gateway] =
-    await Promise.all([
-      fetchOpenAIModels(),
-      fetchAnthropicModels(),
-      fetchGoogleModels(),
-      fetchOpenAICompatibleModels(),
-      fetchNvidiaModels(),
-      fetchOllamaModels(),
-      fetchGatewayModels()
-    ])
+  const [
+    openai,
+    anthropic,
+    google,
+    openaiCompatible,
+    nvidia,
+    kilo,
+    ollama,
+    gateway
+  ] = await Promise.all([
+    fetchOpenAIModels(),
+    fetchAnthropicModels(),
+    fetchGoogleModels(),
+    fetchOpenAICompatibleModels(),
+    fetchNvidiaModels(),
+    fetchKiloModels(),
+    fetchOllamaModels(),
+    fetchGatewayModels()
+  ])
 
   const grouped = groupByProvider(
     dedupeModels([
@@ -599,6 +659,7 @@ export async function fetchAvailableModels(options?: {
       ...google,
       ...openaiCompatible,
       ...nvidia,
+      ...kilo,
       ...ollama,
       ...gateway
     ])

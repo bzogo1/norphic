@@ -40,6 +40,7 @@ const PROVIDER_LOGO_BY_ID: Record<string, string> = {
   gateway: '/providers/logos/gateway.svg',
   'openai-compatible': '/providers/logos/openai-compatible.svg',
   nvidia: '/providers/logos/nvidia.svg',
+  kilo: '/providers/logos/kilo.svg',
   ollama: '/providers/logos/ollama.svg'
 }
 

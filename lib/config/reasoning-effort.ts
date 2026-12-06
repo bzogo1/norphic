@@ -54,10 +54,12 @@ export function applyReasoningEffort(
       }
       break
     case 'nvidia':
-      // NIM is OpenAI-compatible; `reasoning_effort` is understood by its
-      // reasoning models and ignored elsewhere. 'max' is OpenRouter-only.
-      providerOptions.nvidia = {
-        ...providerOptions.nvidia,
+    case 'kilo':
+      // Both are OpenAI-compatible gateways; `reasoning_effort` is understood
+      // by their reasoning models and ignored elsewhere. 'max' is
+      // OpenRouter-only.
+      providerOptions[model.providerId] = {
+        ...providerOptions[model.providerId],
         reasoningEffort: effort === 'max' ? 'high' : effort
       }
       break
