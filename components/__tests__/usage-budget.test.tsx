@@ -239,7 +239,7 @@ describe('usage budget UI', () => {
       />
     )
 
-    expect(screen.getByText('Adaptive')).toBeInTheDocument()
+    expect(screen.getByText('Search')).toBeInTheDocument()
     expect(screen.getByText(/Renews October 1/)).toBeInTheDocument()
     expect(
       screen.getByText(

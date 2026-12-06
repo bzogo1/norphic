@@ -4,4 +4,6 @@ export interface Model {
   provider: string
   providerId: string
   providerOptions?: Record<string, any>
+  /** Reasoning effort levels the model supports, when known. */
+  reasoningEfforts?: string[]
 }

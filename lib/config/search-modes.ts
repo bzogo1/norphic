@@ -17,14 +17,14 @@ export const SEARCH_MODE_CONFIGS: SearchModeConfig[] = [
   {
     value: 'quick',
     label: 'Quick',
-    description: 'Streamlined search for fast, concise responses',
+    description: 'Fast answers from the model without searching the web',
     icon: Search,
     color: 'text-amber-500'
   },
   {
     value: 'adaptive',
-    label: 'Adaptive',
-    description: 'Adaptive agentic search with intelligent query understanding',
+    label: 'Search',
+    description: 'Searches the web for up-to-date, sourced answers',
     icon: IconLogoOutline,
     color: 'text-violet-500'
   }

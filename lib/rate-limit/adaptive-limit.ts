@@ -145,7 +145,7 @@ export async function checkAndEnforceAdaptiveLimit(
     return new Response(
       JSON.stringify({
         error:
-          'Daily limit for Adaptive mode reached. Please try again tomorrow, or continue in Quick mode.',
+          'Daily limit for Search mode reached. Please try again tomorrow, or continue in Quick mode.',
         remaining: 0,
         resetAt: result.resetAt,
         limit: result.limit,

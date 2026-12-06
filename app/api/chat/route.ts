@@ -10,6 +10,11 @@ import {
 import { getCurrentUser, getCurrentUserId } from '@/lib/auth/get-current-user'
 import { isAnonymousMode } from '@/lib/auth/provider'
 import { rejectIfBot } from '@/lib/bot-protection'
+import {
+  applyReasoningEffort,
+  parseReasoningEffortCookie,
+  REASONING_EFFORT_COOKIE
+} from '@/lib/config/reasoning-effort'
 import { getUserMessageIds } from '@/lib/db/actions'
 import { generateId } from '@/lib/db/schema'
 import { checkAndEnforceAdaptiveLimit } from '@/lib/rate-limit/adaptive-limit'
@@ -226,9 +231,16 @@ export async function POST(req: Request) {
       })
     }
 
-    if (!isProviderEnabled(selectedModel.providerId)) {
+    const reasoningEffort = parseReasoningEffortCookie(
+      cookieStore.get(REASONING_EFFORT_COOKIE)?.value
+    )
+    const modelWithReasoning = reasoningEffort
+      ? applyReasoningEffort(selectedModel, reasoningEffort)
+      : selectedModel
+
+    if (!isProviderEnabled(modelWithReasoning.providerId)) {
       return new Response(
-        `Selected provider is not enabled ${selectedModel.providerId}`,
+        `Selected provider is not enabled ${modelWithReasoning.providerId}`,
         {
           status: 404,
           statusText: 'Not Found'
@@ -401,7 +413,7 @@ export async function POST(req: Request) {
 
     const streamStart = performance.now()
     perfLog(
-      `createChatStreamResponse - Start: model=${selectedModel.providerId}:${selectedModel.id}, searchMode=${searchMode}`
+      `createChatStreamResponse - Start: model=${modelWithReasoning.providerId}:${modelWithReasoning.id}, searchMode=${searchMode}`
     )
 
     let response: Response
@@ -441,7 +453,7 @@ export async function POST(req: Request) {
 
       response = await createEphemeralChatStreamResponse({
         messages,
-        model: selectedModel,
+        model: modelWithReasoning,
         abortSignal,
         searchMode,
         chatId
@@ -450,7 +462,7 @@ export async function POST(req: Request) {
       try {
         response = await createChatStreamResponse({
           message,
-          model: selectedModel,
+          model: modelWithReasoning,
           chatId,
           userId: userId, // userId is guaranteed to be non-null after authentication check above
           trigger,
@@ -511,8 +523,8 @@ export async function POST(req: Request) {
           distinctId,
           isGuest,
           userId: userId ?? undefined,
-          providerId: selectedModel.providerId,
-          modelId: selectedModel.id,
+          providerId: modelWithReasoning.providerId,
+          modelId: modelWithReasoning.id,
           queryShape
         })
       } catch (error) {

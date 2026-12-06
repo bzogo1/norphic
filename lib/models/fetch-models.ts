@@ -41,6 +41,35 @@ const OPENAI_COMPATIBLE_EXCLUDED_KEYWORDS = [
   'image',
   'realtime'
 ]
+// Optional regex (OPENAI_COMPATIBLE_MODEL_ID_FILTER) applied to model ids,
+// e.g. ':free$' to list only OpenRouter's free models.
+let openAICompatibleIdFilter: RegExp | null | undefined
+function getOpenAICompatibleIdFilter(): RegExp | null {
+  if (openAICompatibleIdFilter !== undefined) {
+    return openAICompatibleIdFilter
+  }
+  const raw = process.env.OPENAI_COMPATIBLE_MODEL_ID_FILTER
+  if (!raw) {
+    openAICompatibleIdFilter = null
+    return null
+  }
+  try {
+    openAICompatibleIdFilter = new RegExp(raw)
+  } catch (error) {
+    console.warn(
+      '[ModelFetch] Invalid OPENAI_COMPATIBLE_MODEL_ID_FILTER, ignoring:',
+      error
+    )
+    openAICompatibleIdFilter = null
+  }
+  return openAICompatibleIdFilter
+}
+
+// Reasoning effort levels offered for models that advertise reasoning
+// support (OpenRouter's supported_parameters includes 'reasoning' or
+// 'reasoning_effort'). 'max' maps to OpenRouter's highest effort.
+const OPENAI_COMPATIBLE_REASONING_EFFORTS = ['low', 'medium', 'high', 'max']
+const OPENAI_REASONING_PATTERN = /^(o[1-9]|gpt-5)/
 
 let modelsCache:
   | {
@@ -191,7 +220,10 @@ export async function fetchOpenAIModels(): Promise<Model[]> {
             id,
             name: id,
             provider: 'OpenAI',
-            providerId: 'openai'
+            providerId: 'openai',
+            ...(OPENAI_REASONING_PATTERN.test(id) && {
+              reasoningEfforts: ['low', 'medium', 'high']
+            })
           }))
       )
     )
@@ -323,6 +355,8 @@ export async function fetchOpenAICompatibleModels(): Promise<Model[]> {
   const providerName =
     process.env.OPENAI_COMPATIBLE_PROVIDER_NAME || 'OpenAI Compatible'
 
+  const idFilter = getOpenAICompatibleIdFilter()
+
   // Static-list path: when OPENAI_COMPATIBLE_MODELS is set, skip the
   // network call and trust the comma-separated list. Useful when the
   // provider has no /v1/models endpoint, or when that endpoint is
@@ -335,6 +369,7 @@ export async function fetchOpenAICompatibleModels(): Promise<Model[]> {
           .split(',')
           .map(id => id.trim())
           .filter(Boolean)
+          .filter(id => !idFilter || idFilter.test(id))
           .map(id => ({
             id,
             name: id,
@@ -360,15 +395,31 @@ export async function fetchOpenAICompatibleModels(): Promise<Model[]> {
     return sortModels(
       dedupeModels(
         data
-          .map(item => String(item?.id ?? ''))
-          .filter(Boolean)
-          .filter(passesOpenAICompatibleFilters)
-          .map(id => ({
-            id,
-            name: id,
-            provider: providerName,
-            providerId: 'openai-compatible'
-          }))
+          .map(item => {
+            const id = String(item?.id ?? '')
+            if (!id) return null
+            const supportedParameters = Array.isArray(
+              item?.supported_parameters
+            )
+              ? item.supported_parameters.map(String)
+              : []
+            const supportsReasoning = supportedParameters.some(
+              (param: string) =>
+                ['reasoning', 'reasoning_effort'].includes(param)
+            )
+            return {
+              id,
+              name: String(item?.name ?? id),
+              provider: providerName,
+              providerId: 'openai-compatible',
+              ...(supportsReasoning && {
+                reasoningEfforts: OPENAI_COMPATIBLE_REASONING_EFFORTS
+              })
+            } satisfies Model
+          })
+          .filter((model): model is Model => model !== null)
+          .filter(model => passesOpenAICompatibleFilters(model.id))
+          .filter(model => !idFilter || idFilter.test(model.id))
       )
     )
   } catch (error) {

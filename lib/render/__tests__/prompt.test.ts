@@ -75,23 +75,28 @@ describe('render prompts', () => {
     expect(getImageSpecPrompt()).toContain('which is itself optional')
   })
 
-  test.each([getQuickModePrompt, getAdaptiveModePrompt])(
-    'uses persisted result labels for citations',
-    getPrompt => {
-      const prompt = getPrompt()
+  test('uses persisted result labels for citations in search mode', () => {
+    const prompt = getAdaptiveModePrompt()
 
-      expect(prompt).toContain('[number](#label)')
-      expect(prompt).toContain(
-        'Each search or fetch result carries a `label` field'
-      )
-      expect(prompt).toContain('number in brackets carries no meaning')
-      expect(prompt).toContain('[1](#S3)')
-      expect(prompt).toContain('[1](#S7)')
-      expect(prompt).toContain('[1](#S12)')
-      expect(prompt).not.toContain('toolCallId')
-      expect(prompt).not.toContain('EXAMPLE_TOOL_CALL_ID')
-    }
-  )
+    expect(prompt).toContain('[number](#label)')
+    expect(prompt).toContain(
+      'Each search or fetch result carries a `label` field'
+    )
+    expect(prompt).toContain('number in brackets carries no meaning')
+    expect(prompt).toContain('[1](#S3)')
+    expect(prompt).toContain('[1](#S7)')
+    expect(prompt).toContain('[1](#S12)')
+    expect(prompt).not.toContain('toolCallId')
+    expect(prompt).not.toContain('EXAMPLE_TOOL_CALL_ID')
+  })
+
+  test('quick mode answers without web search or citations', () => {
+    const prompt = getQuickModePrompt()
+
+    expect(prompt).toContain('NO web search and NO page fetching')
+    expect(prompt).not.toContain('the `search` tool')
+    expect(prompt).not.toContain('[number](#label)')
+  })
 
   test.each([
     [getQuickModePrompt, 'Example approach:'],

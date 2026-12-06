@@ -81,7 +81,7 @@ export function UsageDialog({ open, onOpenChange, usage }: UsageDialogProps) {
               </span>
             </div>
             <div className="flex items-center justify-between gap-4 py-1">
-              <span>Adaptive</span>
+              <span>Search</span>
               <span className="text-muted-foreground tabular-nums">
                 {usage.costs?.adaptive ?? 2} per message
               </span>

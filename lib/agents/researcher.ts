@@ -1,4 +1,4 @@
-import { isStepCount, tool, ToolLoopAgent } from 'ai'
+import { isStepCount, ToolLoopAgent } from 'ai'
 
 import type { DraftVersion } from '@/lib/draft/draft'
 import type {
@@ -21,55 +21,6 @@ import {
   getAdaptiveModePrompt,
   QUICK_MODE_PROMPT
 } from './prompts/search-mode-prompts'
-
-// Enhanced wrapper function with better type safety and streaming support
-function wrapSearchToolForQuickMode<
-  T extends ReturnType<typeof createSearchTool>
->(originalTool: T): T {
-  return tool({
-    description: originalTool.description,
-    inputSchema: originalTool.inputSchema,
-    // Preserve the original tool's model-output trimming (strips the duplicated
-    // citationMap / UI-only images) so quick mode gets the same payload savings.
-    toModelOutput: originalTool.toModelOutput,
-    async *execute(params, context) {
-      const executeFunc = originalTool.execute
-      if (!executeFunc) {
-        throw new Error('Search tool execute function is not defined')
-      }
-
-      // Force optimized type for quick mode
-      const modifiedParams = {
-        ...params,
-        type: 'optimized' as const
-      }
-
-      // Execute the original tool and pass through all yielded values
-      const result = executeFunc(modifiedParams, context)
-
-      // Handle AsyncIterable (streaming) case
-      if (
-        result &&
-        typeof result === 'object' &&
-        Symbol.asyncIterator in result
-      ) {
-        for await (const chunk of result) {
-          yield chunk
-        }
-      } else {
-        // Fallback for non-streaming (shouldn't happen with new implementation)
-        const finalResult = await result
-        yield finalResult || {
-          state: 'complete' as const,
-          results: [],
-          images: [],
-          query: params.query,
-          number_of_results: 0
-        }
-      }
-    }
-  }) as T
-}
 
 // Enhanced researcher function with improved type safety using ToolLoopAgent
 // Note: abortSignal should be passed to agent.stream() or agent.generate() calls, not to the agent constructor
@@ -110,18 +61,14 @@ export function createResearcher({
     let systemPrompt: string
     let activeToolsList: (keyof ResearcherTools)[] = []
     let maxSteps: number
-    let searchTool = originalSearchTool
 
     // Configure based on search mode
     switch (searchMode) {
       case 'quick':
-        console.log(
-          '[Researcher] Quick mode: maxSteps=20, tools=[search, fetch, editDraft]'
-        )
+        console.log('[Researcher] Quick mode: maxSteps=10, tools=[editDraft]')
         systemPrompt = QUICK_MODE_PROMPT
-        activeToolsList = ['search', 'fetch', 'editDraft']
-        maxSteps = 20
-        searchTool = wrapSearchToolForQuickMode(originalSearchTool)
+        activeToolsList = ['editDraft']
+        maxSteps = 10
         break
 
       case 'adaptive':
@@ -129,16 +76,15 @@ export function createResearcher({
         systemPrompt = getAdaptiveModePrompt()
         activeToolsList = ['search', 'fetch', 'todoWrite', 'editDraft']
         console.log(
-          `[Researcher] Adaptive mode: maxSteps=50, tools=[${activeToolsList.join(', ')}]`
+          `[Researcher] Search mode: maxSteps=50, tools=[${activeToolsList.join(', ')}]`
         )
         maxSteps = 50
-        searchTool = originalSearchTool
         break
     }
 
     // Build tools object with proper typing
     const tools: ResearcherTools = {
-      search: searchTool,
+      search: originalSearchTool,
       fetch: fetchTool,
       askQuestion: askQuestionTool,
       ...todoTools,

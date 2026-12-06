@@ -71,6 +71,7 @@ import {
 import { ActionButtons } from './action-buttons'
 import { MessageNavigationDots } from './message-navigation-dots'
 import { ModelSelectorClient } from './model-selector-client'
+import { ReasoningSelector } from './reasoning-selector'
 import { SearchModeSelector } from './search-mode-selector'
 import { UploadedFileList } from './uploaded-file-list'
 
@@ -931,6 +932,12 @@ export function ChatPanel({
                 isAdaptiveAuthRequired={isAdaptiveAuthRequired}
                 onAdaptiveAuthRequired={onAdaptiveModeAuthRequired}
               />
+              {!isCloudDeployment && modelSelectorData && (
+                <ReasoningSelector
+                  modelsByProvider={modelSelectorData.modelsByProvider}
+                  fallbackModelKey={modelSelectorData.selectedModelKey}
+                />
+              )}
             </div>
             <div className="flex items-center gap-2">
               {!isCloudDeployment && modelSelectorData && (
