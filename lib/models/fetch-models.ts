@@ -70,6 +70,23 @@ function getOpenAICompatibleIdFilter(): RegExp | null {
 // 'reasoning_effort'). 'max' maps to OpenRouter's highest effort.
 const OPENAI_COMPATIBLE_REASONING_EFFORTS = ['low', 'medium', 'high', 'max']
 const OPENAI_REASONING_PATTERN = /^(o[1-9]|gpt-5)/
+// NVIDIA NIM hosts embedding, safety, translation, and vision models alongside
+// chat models; keep only conversational ones in the selector.
+const NVIDIA_EXCLUDED_KEYWORDS = [
+  ...OPENAI_COMPATIBLE_EXCLUDED_KEYWORDS,
+  'embed',
+  'safety',
+  'guard',
+  'clip',
+  'translate',
+  'detector',
+  'calibrat',
+  'gliner',
+  'pii',
+  'decider',
+  'retriever',
+  'ising'
+]
 
 let modelsCache:
   | {
@@ -431,6 +448,42 @@ export async function fetchOpenAICompatibleModels(): Promise<Model[]> {
   }
 }
 
+export async function fetchNvidiaModels(): Promise<Model[]> {
+  if (!isProviderEnabled('nvidia')) {
+    return []
+  }
+
+  try {
+    const json = await fetchJson('https://integrate.api.nvidia.com/v1/models', {
+      Authorization: `Bearer ${process.env.NVIDIA_API_KEY}`
+    })
+
+    const data = Array.isArray(json?.data) ? json.data : []
+    return sortModels(
+      dedupeModels(
+        data
+          .map(item => String(item?.id ?? ''))
+          .filter(Boolean)
+          .filter(
+            id =>
+              !NVIDIA_EXCLUDED_KEYWORDS.some(keyword =>
+                id.toLowerCase().includes(keyword)
+              )
+          )
+          .map(id => ({
+            id,
+            name: id,
+            provider: 'NVIDIA',
+            providerId: 'nvidia'
+          }))
+      )
+    )
+  } catch (error) {
+    console.warn('[ModelFetch] Failed to fetch NVIDIA models:', error)
+    return []
+  }
+}
+
 export async function fetchOllamaModels(): Promise<Model[]> {
   if (!isProviderEnabled('ollama')) {
     return []
@@ -517,12 +570,13 @@ export async function fetchAvailableModels(options?: {
     return modelsCache.value
   }
 
-  const [openai, anthropic, google, openaiCompatible, ollama, gateway] =
+  const [openai, anthropic, google, openaiCompatible, nvidia, ollama, gateway] =
     await Promise.all([
       fetchOpenAIModels(),
       fetchAnthropicModels(),
       fetchGoogleModels(),
       fetchOpenAICompatibleModels(),
+      fetchNvidiaModels(),
       fetchOllamaModels(),
       fetchGatewayModels()
     ])
@@ -533,6 +587,7 @@ export async function fetchAvailableModels(options?: {
       ...anthropic,
       ...google,
       ...openaiCompatible,
+      ...nvidia,
       ...ollama,
       ...gateway
     ])

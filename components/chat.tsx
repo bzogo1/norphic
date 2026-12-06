@@ -117,6 +117,11 @@ export function Chat({
       type: 'general',
       message: ''
     })
+    rateLimitAttemptsRef.current = 0
+    if (autoRetryTimerRef.current) {
+      clearTimeout(autoRetryTimerRef.current)
+      autoRetryTimerRef.current = null
+    }
   }
 
   const scrollContainerRef = useRef<HTMLDivElement>(null)
@@ -127,7 +132,7 @@ export function Chat({
   const [input, setInput] = useState('')
   const [errorModal, setErrorModal] = useState<{
     open: boolean
-    type: 'rate-limit' | 'auth' | 'forbidden' | 'general'
+    type: 'rate-limit' | 'auth' | 'forbidden' | 'general' | 'quota'
     message: string
     details?: string
   }>({
@@ -143,6 +148,14 @@ export function Chat({
   // its `handlers` prop via useState(initialHandlers)) can still see
   // the freshest value through `.current`. See lib/contexts/chat-context.tsx.
   const isStreamingRef = useRef(false)
+  // Provider-side rate limits (e.g. OpenRouter's requests-per-minute cap) are
+  // transient: surface a yellow notice and re-run the turn after a delay
+  // instead of failing it. Daily/quota exhaustion stays a hard red error.
+  const rateLimitAttemptsRef = useRef(0)
+  const autoRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const regenerateRef = useRef<() => void>(() => {})
+  const MAX_RATE_LIMIT_RETRIES = 12
+  const RATE_LIMIT_RETRY_DELAY_MS = 10_000
   const showAdaptiveModeAuthModal = useCallback(() => {
     setErrorModal({
       open: true,
@@ -181,6 +194,12 @@ export function Chat({
       onFinish: ({ message, isError }) => {
         isStreamingRef.current = false
         if (isError) return
+        rateLimitAttemptsRef.current = 0
+        setErrorModal(prev =>
+          prev.open && prev.type === 'rate-limit'
+            ? { ...prev, open: false }
+            : prev
+        )
         if (usageBudgetEnabled) void refreshUsage()
 
         const summary = summarizeGenui(getTextFromParts(message.parts))
@@ -191,6 +210,36 @@ export function Chat({
       onError: error => {
         isStreamingRef.current = false
         const publicError = toPublicErrorPayload(error)
+
+        if (publicError.code === 'provider_rate_limit') {
+          if (usageBudgetEnabled) void refreshUsage()
+          const attempt = rateLimitAttemptsRef.current + 1
+          rateLimitAttemptsRef.current = attempt
+          if (attempt <= MAX_RATE_LIMIT_RETRIES) {
+            setErrorModal({
+              open: true,
+              type: 'rate-limit',
+              message: '429 Rate Limit Error',
+              details: `The model provider is rate limiting requests. Retrying automatically (attempt ${attempt}/${MAX_RATE_LIMIT_RETRIES})…`
+            })
+            if (autoRetryTimerRef.current) {
+              clearTimeout(autoRetryTimerRef.current)
+            }
+            autoRetryTimerRef.current = setTimeout(() => {
+              autoRetryTimerRef.current = null
+              regenerateRef.current()
+            }, RATE_LIMIT_RETRY_DELAY_MS)
+          } else {
+            setErrorModal({
+              open: true,
+              type: 'rate-limit',
+              message: '429 Rate Limit Error',
+              details:
+                'Still rate limited after several automatic retries. Please wait a minute and try again.'
+            })
+          }
+          return
+        }
 
         if (
           usageBudgetEnabled &&
@@ -207,9 +256,20 @@ export function Chat({
           if (usageBudgetEnabled) void refreshUsage()
           setErrorModal({
             open: true,
-            type: 'rate-limit',
+            type: 'quota',
             message: publicError.error,
             details: getPublicRateLimitDetails(publicError)
+          })
+        } else if (
+          publicError.code === 'provider_quota' ||
+          publicError.code === 'provider_billing'
+        ) {
+          if (usageBudgetEnabled) void refreshUsage()
+          setErrorModal({
+            open: true,
+            type: 'quota',
+            message: publicError.error,
+            details: publicError.details
           })
         } else if (publicError.type === 'auth') {
           if (usageBudgetEnabled) void refreshUsage()
@@ -300,6 +360,13 @@ export function Chat({
       onAccepted?: () => void
     ) => {
       if (!canSend()) return Promise.resolve()
+      if (autoRetryTimerRef.current) {
+        clearTimeout(autoRetryTimerRef.current)
+        // eslint-disable-next-line react-hooks/immutability
+        autoRetryTimerRef.current = null
+      }
+      // eslint-disable-next-line react-hooks/immutability
+      rateLimitAttemptsRef.current = 0
       if (isCurrentAdaptiveModeAuthBlocked()) {
         showAdaptiveModeAuthModal()
         return Promise.resolve()
@@ -377,6 +444,11 @@ export function Chat({
   const safeRegenerate = useCallback(
     async (options?: Parameters<typeof regenerate>[0]) => {
       if (!canSend()) return Promise.resolve()
+      if (autoRetryTimerRef.current) {
+        clearTimeout(autoRetryTimerRef.current)
+        // eslint-disable-next-line react-hooks/immutability
+        autoRetryTimerRef.current = null
+      }
       if (isCurrentAdaptiveModeAuthBlocked()) {
         showAdaptiveModeAuthModal()
         return
@@ -426,6 +498,25 @@ export function Chat({
       usageBudgetEnabled,
       usageCosts
     ]
+  )
+
+  // Route the pending auto-retry through a ref so the onError handler always
+  // calls the freshest safeRegenerate closure.
+  useEffect(() => {
+    regenerateRef.current = () => {
+      void safeRegenerate()
+    }
+  }, [safeRegenerate])
+
+  // Never leave a pending auto-retry firing after the chat unmounts.
+  useEffect(
+    () => () => {
+      if (autoRetryTimerRef.current) {
+        clearTimeout(autoRetryTimerRef.current)
+        autoRetryTimerRef.current = null
+      }
+    },
+    []
   )
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {

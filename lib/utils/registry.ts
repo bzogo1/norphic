@@ -28,6 +28,11 @@ const providers: Record<string, any> = {
       process.env.OPENAI_COMPATIBLE_API_BASE_URL || ''
     )
   }),
+  nvidia: createOpenAICompatible({
+    name: 'nvidia',
+    apiKey: process.env.NVIDIA_API_KEY,
+    baseURL: 'https://integrate.api.nvidia.com/v1'
+  }),
   gateway: createGateway({
     apiKey: process.env.AI_GATEWAY_API_KEY
   })
@@ -80,6 +85,8 @@ export function isProviderEnabled(providerId: string): boolean {
         !!process.env.OPENAI_COMPATIBLE_API_KEY &&
         !!process.env.OPENAI_COMPATIBLE_API_BASE_URL
       )
+    case 'nvidia':
+      return !!process.env.NVIDIA_API_KEY
     case 'gateway':
       return !!process.env.AI_GATEWAY_API_KEY
     case 'ollama':

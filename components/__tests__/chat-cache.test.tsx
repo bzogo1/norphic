@@ -282,12 +282,12 @@ describe('Chat client cache', () => {
   )
 
   it.each([
-    ['rate-limit', 'rate_limit', 429],
-    ['auth', 'auth_required', 401],
-    ['forbidden', 'forbidden', 403]
+    ['rate-limit', 'rate_limit', 429, 'quota'],
+    ['auth', 'auth_required', 401, 'auth'],
+    ['forbidden', 'forbidden', 403, 'forbidden']
   ] as const)(
     'shows a %s modal only in the sending component',
-    async (type, code, status) => {
+    async (type, code, status, expectedText) => {
       let resolve!: (response: Response) => void
       vi.mocked(fetch).mockReturnValueOnce(
         new Promise(r => {
@@ -310,7 +310,7 @@ describe('Chat client cache', () => {
       })
       expect(
         await within(first.container).findByRole('dialog')
-      ).toHaveTextContent(type)
+      ).toHaveTextContent(expectedText)
       expect(
         within(second.container).queryByRole('dialog')
       ).not.toBeInTheDocument()

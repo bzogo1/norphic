@@ -3,12 +3,7 @@
 import { useMemo, useState } from 'react'
 
 import { UseChatHelpers } from '@ai-sdk/react'
-import {
-  IconBookmark as Bookmark,
-  IconCopy as Copy,
-  IconThumbDown as ThumbsDown,
-  IconThumbUp as ThumbsUp
-} from '@tabler/icons-react'
+import { IconBookmark as Bookmark, IconCopy as Copy } from '@tabler/icons-react'
 import { toast } from 'sonner'
 
 import { saveNote } from '@/lib/actions/notes'
@@ -52,8 +47,6 @@ interface MessageActionsProps {
 export function MessageActions({
   message,
   messageId,
-  traceId,
-  feedbackScore: initialFeedbackScore,
   reload,
   chatId,
   enableShare,
@@ -65,9 +58,6 @@ export function MessageActions({
   visible = true,
   citationMaps
 }: MessageActionsProps) {
-  const [feedbackScore, setFeedbackScore] = useState<number | null>(
-    initialFeedbackScore ?? null
-  )
   const [isSavingNote, setIsSavingNote] = useState(false)
   const [authPromptOpen, setAuthPromptOpen] = useState(false)
   const { openLibrary, upsertCachedNote } = useLibrary()
@@ -76,7 +66,6 @@ export function MessageActions({
     return processCitations(message, citationMaps || {})
   }, [message, citationMaps])
 
-  const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false)
   const isLoading = status === 'submitted' || status === 'streaming'
   const showSaveButton = libraryAvailable && (!isGuest || isCloudDeployment)
 
@@ -161,57 +150,6 @@ export function MessageActions({
     }
   }
 
-  async function handleFeedback(score: number) {
-    if (isSubmittingFeedback || !traceId) return
-
-    captureClient('feedback_control_clicked', { score, chatId, isGuest })
-    setIsSubmittingFeedback(true)
-    try {
-      const response = await fetch('/api/feedback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          traceId,
-          score,
-          messageId
-        })
-      })
-
-      if (response.ok) {
-        // The route answers 200 without writing a score when tracing is off, so
-        // this records that the request succeeded, not that a score exists.
-        captureClient('feedback_recorded', { score, chatId, isGuest })
-        setFeedbackScore(score)
-        toast.success(
-          score === 1
-            ? 'Thanks for the feedback!'
-            : 'Thanks for letting us know!'
-        )
-      } else {
-        captureClient('feedback_failed', {
-          score,
-          chatId,
-          isGuest,
-          status: response.status,
-          reason: 'response'
-        })
-        console.error('Failed to submit feedback')
-        toast.error('Failed to submit feedback')
-      }
-    } catch (error) {
-      captureClient('feedback_failed', {
-        score,
-        chatId,
-        isGuest,
-        reason: 'exception'
-      })
-      console.error('Error submitting feedback:', error)
-      toast.error('Failed to submit feedback')
-    } finally {
-      setIsSubmittingFeedback(false)
-    }
-  }
-
   return (
     <>
       <div
@@ -233,40 +171,6 @@ export function MessageActions({
             <Copy size={14} />
           </Button>
           {enableShare && chatId && <ChatShare chatId={chatId} />}
-          {traceId && (
-            <>
-              {(feedbackScore === null || feedbackScore === 1) && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => handleFeedback(1)}
-                  disabled={isSubmittingFeedback || feedbackScore === 1}
-                  className="rounded-full"
-                  aria-label="Good response"
-                >
-                  <ThumbsUp
-                    size={14}
-                    className={feedbackScore === 1 ? 'fill-current' : ''}
-                  />
-                </Button>
-              )}
-              {(feedbackScore === null || feedbackScore === -1) && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => handleFeedback(-1)}
-                  disabled={isSubmittingFeedback || feedbackScore === -1}
-                  className="rounded-full"
-                  aria-label="Bad response"
-                >
-                  <ThumbsDown
-                    size={14}
-                    className={feedbackScore === -1 ? 'fill-current' : ''}
-                  />
-                </Button>
-              )}
-            </>
-          )}
           {showSaveButton && (
             <TooltipProvider delayDuration={200}>
               <Tooltip>

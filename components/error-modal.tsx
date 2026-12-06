@@ -22,7 +22,7 @@ interface ErrorModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   error: {
-    type: 'rate-limit' | 'auth' | 'forbidden' | 'general'
+    type: 'rate-limit' | 'auth' | 'forbidden' | 'general' | 'quota'
     message: string
     details?: string
   }
@@ -48,6 +48,7 @@ export function ErrorModal({
         return <Clock className="size-6 text-yellow-500" />
       case 'auth':
       case 'forbidden':
+      case 'quota':
         return <AlertCircle className="size-6 text-red-500" />
       default:
         return <AlertCircle className="size-6 text-orange-500" />
@@ -62,6 +63,8 @@ export function ErrorModal({
         return 'Continue with Morphic'
       case 'forbidden':
         return 'Access Denied'
+      case 'quota':
+        return 'Usage Limit Reached'
       default:
         return 'Error Occurred'
     }
@@ -81,6 +84,11 @@ export function ErrorModal({
         )
       case 'forbidden':
         return 'You do not have permission to access this resource.'
+      case 'quota':
+        return (
+          error.message ||
+          'You have reached a usage limit. Please try again later.'
+        )
       default:
         return (
           error.message || 'An unexpected error occurred. Please try again.'

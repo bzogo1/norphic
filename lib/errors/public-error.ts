@@ -366,7 +366,10 @@ function classifyError(snapshot: ErrorSnapshot, fallbackMessage?: string) {
   }
 
   if (status === 429 || matchesAny(combined, RATE_LIMIT_PATTERNS)) {
-    const isDailyLimit = /daily limit/i.test(combined)
+    // Providers phrase daily caps differently ("daily limit", "per-day",
+    // "per day", "per_day"). Those are quota exhaustion, not a transient
+    // requests-per-minute throttle, so they must not auto-retry.
+    const isDailyLimit = /daily limit|per[-_\s]?day/i.test(combined)
     return {
       code: isDailyLimit
         ? ('rate_limit' as const)
