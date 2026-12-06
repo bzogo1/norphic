@@ -74,6 +74,55 @@ export const spaces = pgTable(
 
 export type Space = InferSelectModel<typeof spaces>
 
+// Users a private chat has been shared with. Rows are managed by the chat
+// owner; a sharee gets read-only access to the chat, its messages, and parts.
+export const chatSharedUsers = pgTable(
+  'chat_shared_users',
+  {
+    id: varchar('id', { length: ID_LENGTH })
+      .primaryKey()
+      .$defaultFn(() => generateId()),
+    chatId: varchar('chat_id', { length: ID_LENGTH })
+      .notNull()
+      .references(() => chats.id, { onDelete: 'cascade' }),
+    // Denormalized chat owner id. Referencing `chats` inside this table's
+    // RLS policies would create a policy cycle once `chats` gains a policy
+    // that reads this table, so ownership is checked against this column.
+    ownerId: varchar('owner_id', { length: USER_ID_LENGTH }).notNull(),
+    userId: varchar('user_id', { length: USER_ID_LENGTH }).notNull(),
+    email: text('email').notNull(),
+    createdBy: varchar('created_by', { length: USER_ID_LENGTH }).notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  table => [
+    index('chat_shared_users_chat_id_idx').on(table.chatId),
+    index('chat_shared_users_user_id_idx').on(table.userId),
+    index('chat_shared_users_owner_id_idx').on(table.ownerId),
+    uniqueIndex('chat_shared_users_chat_id_user_id_idx').on(
+      table.chatId,
+      table.userId
+    ),
+
+    // Chat owners manage the share list for their chats.
+    pgPolicy('chat_owners_manage_sharees', {
+      as: 'permissive',
+      for: 'all',
+      to: 'public',
+      using: sql`owner_id = (select current_setting('app.current_user_id', true))`,
+      withCheck: sql`owner_id = (select current_setting('app.current_user_id', true))`
+    }),
+    // Sharees can see their own grant (needed for permission checks).
+    pgPolicy('sharees_read_own_grant', {
+      as: 'permissive',
+      for: 'select',
+      to: 'public',
+      using: sql`user_id = (select current_setting('app.current_user_id', true))`
+    })
+  ]
+).enableRLS()
+
+export type ChatSharedUser = InferSelectModel<typeof chatSharedUsers>
+
 // Chats table
 export const chats = pgTable(
   'chats',
@@ -120,6 +169,19 @@ export const chats = pgTable(
       for: 'select',
       to: 'public',
       using: sql`visibility = 'public'`
+    }),
+    // Literal table/column names (not ${chatSharedUsers} refs): the FK from
+    // chat_shared_users back to chats would otherwise create a type-level
+    // circular reference between the two table definitions.
+    pgPolicy('shared_chats_readable', {
+      as: 'permissive',
+      for: 'select',
+      to: 'public',
+      using: sql`EXISTS (
+        SELECT 1 FROM chat_shared_users
+        WHERE chat_shared_users.chat_id = chats.id
+        AND chat_shared_users.user_id = (select current_setting('app.current_user_id', true))
+      )`
     })
   ]
 ).enableRLS()
@@ -169,6 +231,20 @@ export const messages = pgTable(
         SELECT 1 FROM ${chats}
         WHERE ${chats}.id = chat_id
         AND ${chats}.visibility = 'public'
+      )`
+    }),
+    pgPolicy('shared_chat_messages_readable', {
+      as: 'permissive',
+      for: 'select',
+      to: 'public',
+      using: sql`EXISTS (
+        SELECT 1 FROM ${chats}
+        WHERE ${chats}.id = chat_id
+        AND EXISTS (
+          SELECT 1 FROM ${chatSharedUsers}
+          WHERE ${chatSharedUsers.chatId} = ${chats}.id
+          AND ${chatSharedUsers.userId} = (select current_setting('app.current_user_id', true))
+        )
       )`
     })
   ]
@@ -322,6 +398,21 @@ export const parts = pgTable(
         INNER JOIN ${chats} ON ${chats}.id = ${messages}.chat_id
         WHERE ${messages}.id = message_id
         AND ${chats}.visibility = 'public'
+      )`
+    }),
+    pgPolicy('shared_chat_parts_readable', {
+      as: 'permissive',
+      for: 'select',
+      to: 'public',
+      using: sql`EXISTS (
+        SELECT 1 FROM ${messages}
+        INNER JOIN ${chats} ON ${chats}.id = ${messages}.chat_id
+        WHERE ${messages}.id = message_id
+        AND EXISTS (
+          SELECT 1 FROM ${chatSharedUsers}
+          WHERE ${chatSharedUsers.chatId} = ${chats}.id
+          AND ${chatSharedUsers.userId} = (select current_setting('app.current_user_id', true))
+        )
       )`
     })
   ]

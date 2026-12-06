@@ -6,11 +6,12 @@ import { usePathname, useRouter } from 'next/navigation'
 
 import {
   IconDots as MoreHorizontal,
+  IconPencil as Pencil,
   IconTrash as Trash2
 } from '@tabler/icons-react'
 import { toast } from 'sonner'
 
-import { deleteChat } from '@/lib/actions/chat'
+import { deleteChat, renameChat } from '@/lib/actions/chat'
 import { chatStore } from '@/lib/chat-store'
 import { Chat as DBChat } from '@/lib/db/schema'
 
@@ -30,6 +31,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
 import {
   SidebarMenuAction,
   SidebarMenuButton,
@@ -88,6 +90,27 @@ export function ChatMenuItem({ chat }: ChatMenuItemProps) {
   const [isPending, startTransition] = useTransition()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [isAlertOpen, setIsAlertOpen] = useState(false)
+  const [isEditing, setIsEditing] = useState(false)
+  const [draftTitle, setDraftTitle] = useState(chat.title)
+
+  const handleRename = useCallback(() => {
+    const title = draftTitle.trim()
+    setIsEditing(false)
+    if (!title || title === chat.title) {
+      setDraftTitle(chat.title)
+      return
+    }
+    startTransition(async () => {
+      const result = await renameChat(chat.id, title)
+      if (result?.success) {
+        toast.success('Chat renamed')
+        window.dispatchEvent(new CustomEvent('chat-history-updated'))
+      } else {
+        toast.error(result?.error ?? 'Failed to rename chat.')
+        setDraftTitle(chat.title)
+      }
+    })
+  }, [chat.id, chat.title, draftTitle, startTransition])
 
   const handleDeleteChat = useCallback(() => {
     // Close overlays first so focus and pointer locks are released
@@ -119,18 +142,39 @@ export function ChatMenuItem({ chat }: ChatMenuItemProps) {
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        asChild
+        asChild={!isEditing}
         isActive={isActive}
         className="h-auto flex-col gap-0.5 items-start p-2 pr-8"
       >
-        <Link href={path}>
-          <div className="text-xs font-medium truncate select-none w-full">
-            {chat.title}
-          </div>
-          <div className="text-xs text-muted-foreground w-full">
-            {formatDateWithTime(chat.createdAt)}
-          </div>
-        </Link>
+        {isEditing ? (
+          <Input
+            autoFocus
+            value={draftTitle}
+            onChange={event => setDraftTitle(event.target.value)}
+            onBlur={handleRename}
+            onKeyDown={event => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                handleRename()
+              } else if (event.key === 'Escape') {
+                event.preventDefault()
+                setDraftTitle(chat.title)
+                setIsEditing(false)
+              }
+            }}
+            className="h-7 text-xs"
+            aria-label="Rename chat"
+          />
+        ) : (
+          <Link href={path}>
+            <div className="text-xs font-medium truncate select-none w-full">
+              {chat.title}
+            </div>
+            <div className="text-xs text-muted-foreground w-full">
+              {formatDateWithTime(chat.createdAt)}
+            </div>
+          </Link>
+        )}
       </SidebarMenuButton>
 
       <DropdownMenu open={isMenuOpen} onOpenChange={handleMenuOpenChange}>
@@ -141,6 +185,18 @@ export function ChatMenuItem({ chat }: ChatMenuItemProps) {
           </SidebarMenuAction>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="right" align="start">
+          <DropdownMenuItem
+            className="gap-2"
+            onSelect={event => {
+              event.preventDefault()
+              setIsMenuOpen(false)
+              setDraftTitle(chat.title)
+              setIsEditing(true)
+            }}
+          >
+            <Pencil size={14} />
+            Rename Chat
+          </DropdownMenuItem>
           <DropdownMenuItem
             className="gap-2 text-destructive focus:text-destructive"
             onSelect={event => {

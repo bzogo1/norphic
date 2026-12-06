@@ -18,6 +18,7 @@ import { toast } from 'sonner'
 import { summarizeGenui } from '@/lib/analytics/genui-summary'
 import { captureClient } from '@/lib/analytics/posthog-client'
 import { type ChatHandlers, ChatStore, chatStore } from '@/lib/chat-store'
+import { parseModelSelectionCookie } from '@/lib/config/model-selection-cookie'
 import { useAppUser } from '@/lib/contexts/app-user-context'
 import { ChatProvider } from '@/lib/contexts/chat-context'
 import { generateId } from '@/lib/db/schema'
@@ -73,7 +74,8 @@ export function Chat({
   isGuest = false,
   isCloudDeployment = false,
   libraryAvailable = true,
-  modelSelectorData
+  modelSelectorData,
+  readOnly = false
 }: {
   id?: string
   savedMessages?: UIMessage[]
@@ -82,6 +84,7 @@ export function Chat({
   isCloudDeployment?: boolean
   libraryAvailable?: boolean
   modelSelectorData?: ModelSelectorData
+  readOnly?: boolean
 }) {
   const router = useRouter()
   const {
@@ -156,6 +159,22 @@ export function Chat({
   const regenerateRef = useRef<() => void>(() => {})
   const MAX_RATE_LIMIT_RETRIES = 12
   const RATE_LIMIT_RETRY_DELAY_MS = 10_000
+
+  // Free-tier ceilings per provider, surfaced in the rate-limit modal so the
+  // user knows which cap they hit. Keyed by the selected model's providerId
+  // ('openai-compatible' is the OpenRouter deployment).
+  const PROVIDER_RATE_LIMIT_NOTES: Record<string, string> = {
+    'openai-compatible':
+      'OpenRouter free models are limited to 20 requests per minute and 1,000 requests per day.',
+    nvidia: 'NVIDIA NIM free endpoints are limited to 40 requests per minute.',
+    kilo: 'Kilo Gateway free models are limited to 200 requests per hour.'
+  }
+  const PROVIDER_DAILY_LIMIT_NOTES: Record<string, string> = {
+    'openai-compatible':
+      'OpenRouter free models are limited to 1,000 requests per day. The limit resets at midnight UTC.'
+  }
+  const rateLimitProviderId = () =>
+    parseModelSelectionCookie(getCookie('selectedModel'))?.providerId
   const showAdaptiveModeAuthModal = useCallback(() => {
     setErrorModal({
       open: true,
@@ -215,12 +234,14 @@ export function Chat({
           if (usageBudgetEnabled) void refreshUsage()
           const attempt = rateLimitAttemptsRef.current + 1
           rateLimitAttemptsRef.current = attempt
+          const providerNote =
+            PROVIDER_RATE_LIMIT_NOTES[rateLimitProviderId() ?? '']
           if (attempt <= MAX_RATE_LIMIT_RETRIES) {
             setErrorModal({
               open: true,
               type: 'rate-limit',
               message: '429 Rate Limit Error',
-              details: `The model provider is rate limiting requests. Retrying automatically (attempt ${attempt}/${MAX_RATE_LIMIT_RETRIES})…`
+              details: `${providerNote ? `${providerNote} ` : ''}Retrying automatically (attempt ${attempt}/${MAX_RATE_LIMIT_RETRIES})…`
             })
             if (autoRetryTimerRef.current) {
               clearTimeout(autoRetryTimerRef.current)
@@ -234,8 +255,7 @@ export function Chat({
               open: true,
               type: 'rate-limit',
               message: '429 Rate Limit Error',
-              details:
-                'Still rate limited after several automatic retries. Please wait a minute and try again.'
+              details: `${providerNote ? `${providerNote} ` : ''}Still rate limited after several automatic retries. Please wait a minute and try again.`
             })
           }
           return
@@ -254,11 +274,13 @@ export function Chat({
           })
         } else if (publicError.type === 'rate-limit') {
           if (usageBudgetEnabled) void refreshUsage()
+          const dailyNote =
+            PROVIDER_DAILY_LIMIT_NOTES[rateLimitProviderId() ?? '']
           setErrorModal({
             open: true,
             type: 'quota',
-            message: publicError.error,
-            details: getPublicRateLimitDetails(publicError)
+            message: dailyNote ? 'Daily Limit Reached' : publicError.error,
+            details: dailyNote ?? getPublicRateLimitDetails(publicError)
           })
         } else if (
           publicError.code === 'provider_quota' ||
@@ -940,7 +962,7 @@ export function Chat({
         <UsageBudgetWarning />
         <ChatPanel
           chatId={chatId}
-          disabled={sendingBlocked}
+          disabled={sendingBlocked || readOnly}
           isHistoryPending={isHistoryPending}
           input={input}
           handleInputChange={handleInputChange}

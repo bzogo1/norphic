@@ -40,6 +40,7 @@ import type {
 } from './schema'
 import {
   chats,
+  chatSharedUsers,
   feedback,
   generateId,
   libraryFiles,
@@ -48,7 +49,12 @@ import {
   parts,
   spaces
 } from './schema'
-import { withOptionalRLS, withRLS } from './with-rls'
+import {
+  type DbInstance,
+  TxInstance,
+  withOptionalRLS,
+  withRLS
+} from './with-rls'
 import { db } from '.'
 
 /**
@@ -84,6 +90,29 @@ export async function createChat({
 }
 
 /**
+ * Whether the user has been granted read access to the chat via the owner's
+ * share list. Runs inside the caller's RLS context, so sharees can only
+ * ever match their own grant rows.
+ */
+async function isChatSharedWithUser(
+  tx: TxInstance | DbInstance,
+  chatId: string,
+  userId: string
+): Promise<boolean> {
+  const rows = await tx
+    .select({ id: chatSharedUsers.id })
+    .from(chatSharedUsers)
+    .where(
+      and(
+        eq(chatSharedUsers.chatId, chatId),
+        eq(chatSharedUsers.userId, userId)
+      )
+    )
+    .limit(1)
+  return rows.length > 0
+}
+
+/**
  * Get chat by ID with permission check
  */
 export async function getChat(
@@ -108,8 +137,13 @@ export async function getChat(
       return chat
     }
 
-    if (chat.visibility === 'private' && userId && chat.userId === userId) {
-      return chat
+    if (chat.visibility === 'private' && userId) {
+      if (chat.userId === userId) {
+        return chat
+      }
+      if (await isChatSharedWithUser(tx, chatId, userId)) {
+        return chat
+      }
     }
 
     return null
@@ -227,7 +261,11 @@ export async function loadChatWithMessages(
     }
 
     // Permission check for backward compatibility
-    if (chat.visibility === 'private' && (!userId || chat.userId !== userId)) {
+    if (chat.visibility === 'private' && userId && chat.userId !== userId) {
+      if (!(await isChatSharedWithUser(tx, chatId, userId))) {
+        return null
+      }
+    } else if (chat.visibility === 'private' && !userId) {
       return null
     }
 

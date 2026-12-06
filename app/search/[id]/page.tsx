@@ -57,6 +57,11 @@ export default async function SearchPage(props: {
   const isCloudDeployment = process.env.MORPHIC_CLOUD_DEPLOYMENT === 'true'
   const libraryAvailable = !isAnonymousMode()
   const modelSelectorData = await getModelSelectorData()
+  // A signed-in non-owner viewing a private chat was granted access through
+  // the owner's share list: they can read it but not continue the
+  // conversation (writes stay owner-only under RLS).
+  const readOnly =
+    chat.visibility === 'private' && !!userId && chat.userId !== userId
 
   return (
     <Chat
@@ -65,6 +70,7 @@ export default async function SearchPage(props: {
       isCloudDeployment={isCloudDeployment}
       libraryAvailable={libraryAvailable}
       modelSelectorData={modelSelectorData}
+      readOnly={readOnly}
     />
   )
 }

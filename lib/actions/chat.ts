@@ -1,11 +1,16 @@
 'use server'
 
+import { and, eq, sql } from 'drizzle-orm'
+
 import { generateChatTitle } from '@/lib/agents/title-generator'
+import { user as authUser } from '@/lib/auth/better-auth/schema'
 import { getCurrentUserId } from '@/lib/auth/get-current-user'
 import { getAuthProvider, isShareEnabled } from '@/lib/auth/provider'
+import { db } from '@/lib/db'
 import * as dbActions from '@/lib/db/actions'
 import type { Chat, Message } from '@/lib/db/schema'
-import { generateId } from '@/lib/db/schema'
+import { chatSharedUsers, generateId } from '@/lib/db/schema'
+import { withRLS } from '@/lib/db/with-rls'
 import {
   getUserFileObjectKeyPrefix,
   signFilePartUrlsInMessages
@@ -196,6 +201,29 @@ export async function upsertMessage(
 }
 
 /**
+ * Rename a chat (owner only)
+ */
+export async function renameChat(chatId: string, title: string) {
+  const userId = await getCurrentUserId()
+  if (!userId) {
+    return { success: false, error: 'User not authenticated' }
+  }
+
+  const trimmed = title.trim()
+  if (!trimmed) {
+    return { success: false, error: 'Title cannot be empty' }
+  }
+
+  const chat = await dbActions.getChat(chatId, userId)
+  if (!chat || chat.userId !== userId) {
+    return { success: false, error: 'Unauthorized' }
+  }
+
+  await dbActions.updateChatTitle(chatId, trimmed.substring(0, 255), userId)
+  return { success: true }
+}
+
+/**
  * Delete a chat
  */
 export async function deleteChat(chatId: string) {
@@ -278,6 +306,146 @@ export async function shareChat(chatId: string) {
   )
 
   return updatedChat
+}
+
+export type ChatShareInfo = {
+  visibility: 'public' | 'private'
+  sharedUsers: { id: string; email: string }[]
+}
+
+/**
+ * Share settings for a chat the current user owns: visibility plus the list
+ * of users who can view it while it is private. Returns null for non-owners.
+ */
+export async function getChatShareInfo(
+  chatId: string
+): Promise<ChatShareInfo | null> {
+  const userId = await getCurrentUserId()
+  if (!userId) {
+    return null
+  }
+
+  const chat = await dbActions.getChat(chatId, userId)
+  if (!chat || chat.userId !== userId) {
+    return null
+  }
+
+  const sharedUsers = await withRLS(userId, tx =>
+    tx
+      .select({
+        id: chatSharedUsers.id,
+        email: chatSharedUsers.email
+      })
+      .from(chatSharedUsers)
+      .where(eq(chatSharedUsers.chatId, chatId))
+  )
+
+  return { visibility: chat.visibility, sharedUsers }
+}
+
+/**
+ * Toggle a chat between public (anyone with the link) and private
+ * (owner plus explicitly shared users).
+ */
+export async function setChatShareVisibility(
+  chatId: string,
+  visibility: 'public' | 'private'
+) {
+  const provider = getAuthProvider()
+  if (!provider.capabilities.share) {
+    return null
+  }
+  if (provider.name === 'better-auth' && !isShareEnabled()) {
+    return null
+  }
+
+  const userId = await getCurrentUserId()
+  if (!userId) {
+    return null
+  }
+
+  return dbActions.updateChatVisibility(chatId, userId, visibility)
+}
+
+/**
+ * Grant a user (looked up by email) read access to a private chat.
+ */
+export async function addChatShareUser(chatId: string, email: string) {
+  const userId = await getCurrentUserId()
+  if (!userId) {
+    return { success: false, error: 'User not authenticated' }
+  }
+
+  const normalizedEmail = email.trim().toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    return { success: false, error: 'Enter a valid email address' }
+  }
+
+  const chat = await dbActions.getChat(chatId, userId)
+  if (!chat || chat.userId !== userId) {
+    return { success: false, error: 'Unauthorized' }
+  }
+
+  const [target] = await db
+    .select({ id: authUser.id, email: authUser.email })
+    .from(authUser)
+    .where(sql`lower(${authUser.email}) = ${normalizedEmail}`)
+    .limit(1)
+
+  if (!target) {
+    return {
+      success: false,
+      error: 'No account found with that email. They need to sign up first.'
+    }
+  }
+  if (target.id === userId) {
+    return { success: false, error: 'You already own this chat' }
+  }
+
+  try {
+    await withRLS(userId, tx =>
+      tx.insert(chatSharedUsers).values({
+        chatId,
+        ownerId: userId,
+        userId: target.id,
+        email: target.email,
+        createdBy: userId
+      })
+    )
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (message.includes('chat_shared_users_chat_id_user_id_idx')) {
+      return { success: false, error: 'That user already has access' }
+    }
+    throw error
+  }
+
+  return { success: true }
+}
+
+/**
+ * Revoke a user's access to a private chat (owner only).
+ */
+export async function removeChatShareUser(chatId: string, shareId: string) {
+  const userId = await getCurrentUserId()
+  if (!userId) {
+    return { success: false, error: 'User not authenticated' }
+  }
+
+  const chat = await dbActions.getChat(chatId, userId)
+  if (!chat || chat.userId !== userId) {
+    return { success: false, error: 'Unauthorized' }
+  }
+
+  await withRLS(userId, tx =>
+    tx
+      .delete(chatSharedUsers)
+      .where(
+        and(eq(chatSharedUsers.id, shareId), eq(chatSharedUsers.chatId, chatId))
+      )
+  )
+
+  return { success: true }
 }
 
 /**
