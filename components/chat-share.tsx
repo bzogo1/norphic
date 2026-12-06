@@ -172,7 +172,7 @@ export function ChatShare({ chatId, className }: ChatShareProps) {
         )}
       >
         <div className="overflow-hidden">
-          <div className="absolute bottom-full left-0 z-50 mb-2 w-80 rounded-lg border bg-popover p-3 text-popover-foreground shadow-md">
+          <div className="absolute bottom-full left-0 z-50 mb-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-lg border bg-popover p-3 text-popover-foreground shadow-md">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-sm font-medium">Share chat</span>
               <button

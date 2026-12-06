@@ -181,15 +181,16 @@ export function QuestionConfirmation({
               options.map((option: QuestionOption, index: number) => (
                 <div
                   key={`option-${index}`}
-                  className="flex items-center space-x-1.5 mb-2"
+                  className="mb-2 flex min-w-0 items-start space-x-1.5 pr-4"
                 >
                   <Checkbox
                     id={option.value}
                     checked={selectedOptions.includes(option.label)}
                     onCheckedChange={() => handleOptionChange(option.label)}
+                    className="shrink-0"
                   />
                   <label
-                    className="text-sm whitespace-nowrap pr-4"
+                    className="min-w-0 break-words text-sm"
                     htmlFor={option.value}
                   >
                     {option.label}

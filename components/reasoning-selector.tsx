@@ -134,7 +134,12 @@ export function ReasoningSelector({
           />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[280px] p-0" align="start" sideOffset={6}>
+      <PopoverContent
+        className="w-[calc(100vw-1.5rem)] max-w-[280px] p-0"
+        align="start"
+        sideOffset={6}
+        collisionPadding={8}
+      >
         <Command>
           <CommandList>
             <CommandEmpty>No options.</CommandEmpty>

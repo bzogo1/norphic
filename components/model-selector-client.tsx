@@ -103,11 +103,11 @@ export function ModelSelectorClient({ data }: ModelSelectorClientProps) {
     return (
       <Button
         variant="outline"
-        className="h-auto gap-1 rounded-full border-none bg-muted px-3 py-2 text-sm shadow-none transition-[background-color,color,box-shadow,transform]"
+        className="h-auto w-full max-w-full min-w-0 gap-1 rounded-full border-none bg-muted px-3 py-2 text-sm shadow-none transition-[background-color,color,box-shadow,transform] md:w-auto"
         disabled
         title="No enabled models are available"
       >
-        <span className="truncate max-w-52 text-xs font-medium">
+        <span className="min-w-0 max-w-full truncate text-xs font-medium md:max-w-52">
           No enabled model available
         </span>
       </Button>
@@ -125,10 +125,10 @@ export function ModelSelectorClient({ data }: ModelSelectorClientProps) {
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className="h-auto gap-1 rounded-full border-none bg-muted px-3 py-2 text-sm shadow-none transition-[background-color,color,box-shadow,transform]"
+          className="h-auto w-full max-w-full min-w-0 gap-1 rounded-full border-none bg-muted px-3 py-2 text-sm shadow-none transition-[background-color,color,box-shadow,transform] md:w-auto"
         >
           <ProviderLogo providerId={selectedModel.providerId} />
-          <span className="truncate max-w-40 text-xs font-medium">
+          <span className="min-w-0 max-w-full truncate text-xs font-medium md:max-w-40">
             {selectedModel.name}
           </span>
           <ChevronDown
@@ -139,7 +139,12 @@ export function ModelSelectorClient({ data }: ModelSelectorClientProps) {
           />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[300px] p-0" align="end" sideOffset={6}>
+      <PopoverContent
+        className="w-[calc(100vw-1.5rem)] max-w-[300px] p-0"
+        align="end"
+        sideOffset={6}
+        collisionPadding={8}
+      >
         <Command>
           <CommandInput placeholder="Search models..." />
           <CommandList>
@@ -179,7 +184,7 @@ export function ModelSelectorClient({ data }: ModelSelectorClientProps) {
                         )}
                       />
                       <ProviderLogo providerId={model.providerId} />
-                      <span className="truncate">{model.name}</span>
+                      <span className="min-w-0 truncate">{model.name}</span>
                     </CommandItem>
                   )
                 })}

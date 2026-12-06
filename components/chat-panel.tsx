@@ -454,7 +454,7 @@ export function ChatPanel({
         'w-full bg-background group/form-container shrink-0',
         messages.length > 0
           ? 'sticky bottom-0 px-2 pb-2 md:pb-4'
-          : 'px-4 md:px-6'
+          : 'my-auto px-3 sm:px-4 md:px-6'
       )}
     >
       {messages.length === 0 && (
@@ -463,7 +463,7 @@ export function ChatPanel({
           {...hiddenBySettings}
         >
           <SpaceHomeLogo />
-          <h1 className="text-xl md:text-2xl font-medium text-foreground">
+          <h1 className="text-center text-xl font-medium text-foreground md:text-2xl">
             What would you like to know?
           </h1>
         </div>
@@ -865,8 +865,8 @@ export function ChatPanel({
           />
 
           {/* Bottom menu area */}
-          <div className="flex items-center justify-between p-2 md:p-3">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 p-2 md:flex-nowrap md:justify-between md:gap-2 md:p-3">
+            <div className="flex w-full min-w-0 items-center gap-1.5 md:w-auto md:shrink-0 md:gap-2">
               {!isGuest && (
                 <div>
                   <input
@@ -939,9 +939,11 @@ export function ChatPanel({
                 />
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex w-full min-w-0 items-center gap-1.5 md:w-auto md:shrink-0 md:gap-2">
               {!isCloudDeployment && modelSelectorData && (
-                <ModelSelectorClient data={modelSelectorData} />
+                <div className="min-w-0 flex-1 md:flex-none">
+                  <ModelSelectorClient data={modelSelectorData} />
+                </div>
               )}
               {messages.length > 0 && (
                 <Button
@@ -960,7 +962,7 @@ export function ChatPanel({
                 size={'icon'}
                 className={cn(
                   isLoading && 'animate-pulse',
-                  'size-8 md:size-10 rounded-full'
+                  'size-8 shrink-0 md:size-10 rounded-full'
                 )}
                 disabled={
                   disabled ||

@@ -207,8 +207,10 @@ function SpaceSwitcher() {
   const renderSide = (sideItems: Slot[], dir: 'left' | 'right') => (
     <div
       className={cn(
-        'absolute top-1/2 -translate-y-1/2 flex items-center gap-2.5',
-        dir === 'right' ? 'left-full pl-4' : 'right-full pr-4 flex-row-reverse'
+        'absolute top-1/2 -translate-y-1/2 flex items-center gap-1 sm:gap-2.5',
+        dir === 'right'
+          ? 'left-full pl-2 sm:pl-4'
+          : 'right-full pr-2 sm:pr-4 flex-row-reverse'
       )}
     >
       {sideItems.map((slot, index) => {
@@ -229,7 +231,7 @@ function SpaceSwitcher() {
               else choose(slot)
             }}
             className={cn(
-              'size-7 shrink-0 rounded-full transition-[opacity,translate,scale] duration-200 ease-out hover:scale-110',
+              'size-6 shrink-0 rounded-full transition-[opacity,translate,scale] duration-200 ease-out hover:scale-110 sm:size-7',
               slot === 'new' &&
                 'grid place-items-center border-2 border-dashed text-sm leading-none',
               !fanOpen && 'pointer-events-none'
