@@ -87,6 +87,16 @@ const NVIDIA_EXCLUDED_KEYWORDS = [
   'retriever',
   'ising'
 ]
+// Models listed in the NIM catalog that are playground-only or return 404 for
+// API keys (verified against integrate.api.nvidia.com). Kimi K3.1 Pro is
+// published "for preview and playground use only" per its model page.
+const NVIDIA_EXCLUDED_MODEL_IDS = new Set([
+  'bigcode/starcoder2-15b',
+  'google/gemma-3-12b-it',
+  'google/gemma-3-4b-it',
+  'moonshotai/kimi-k3.1-pro',
+  'nvidia/cosmos-reason2-8b'
+])
 
 let modelsCache:
   | {
@@ -464,6 +474,7 @@ export async function fetchNvidiaModels(): Promise<Model[]> {
         data
           .map(item => String(item?.id ?? ''))
           .filter(Boolean)
+          .filter(id => !NVIDIA_EXCLUDED_MODEL_IDS.has(id))
           .filter(
             id =>
               !NVIDIA_EXCLUDED_KEYWORDS.some(keyword =>
